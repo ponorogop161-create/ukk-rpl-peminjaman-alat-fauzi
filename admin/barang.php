@@ -202,7 +202,7 @@ if (!$hasilBarcodeLama) {
 }
 
 /* =====================================================
-   TAMBAH BARANG
+   TAMBAH BARANG + UNIT INVENTARIS OTOMATIS
 ===================================================== */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
@@ -216,9 +216,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
 
     if (
         $idKategori <= 0 || $kode === '' || $nama === '' ||
-        $stok < 0 || !in_array($kondisi, $kondisiValid, true)
+        $stok < 1 || !in_array($kondisi, $kondisiValid, true)
     ) {
-        $error = 'Lengkapi data barang dengan benar.';
+        $error = 'Lengkapi data barang dengan benar. Stok awal minimal 1 agar unit inventaris dapat dibuat otomatis.';
     } else {
         $upload = upload_gambar_barang(
             $_FILES['gambar'] ?? null,
@@ -230,9 +230,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
         } else {
             $gambar = $upload['nama'];
             $barcodeDatabase = $barcodePabrik !== '' ? $barcodePabrik : null;
+            $stmtBarang = null;
+            $stmtUnit = null;
 
             try {
-                $stmt = mysqli_prepare(
+                mysqli_begin_transaction($conn);
+
+                // Simpan data induk barang.
+                $stmtBarang = mysqli_prepare(
                     $conn,
                     "INSERT INTO barang
                     (
@@ -250,7 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
                 );
 
                 mysqli_stmt_bind_param(
-                    $stmt,
+                    $stmtBarang,
                     'issssisss',
                     $idKategori,
                     $kode,
@@ -262,25 +267,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
                     $keterangan,
                     $gambar
                 );
+                mysqli_stmt_execute($stmtBarang);
+                mysqli_stmt_close($stmtBarang);
+                $stmtBarang = null;
 
-                mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
+                $idBarangBaru = (int) mysqli_insert_id($conn);
 
+                // Siapkan query unit; setiap unit mendapat kode aset dan barcode sendiri.
+                $stmtUnit = mysqli_prepare(
+                    $conn,
+                    "INSERT INTO unit_barang
+                    (
+                        id_barang,
+                        kode_aset,
+                        barcode,
+                        nomor_seri,
+                        lokasi,
+                        tahun_perolehan,
+                        kondisi,
+                        status,
+                        foto,
+                        keterangan
+                    )
+                    VALUES (?, ?, ?, NULL, NULL, NULL, ?, 'tersedia', NULL, NULL)"
+                );
+
+                for ($i = 0; $i < $stok; $i++) {
+                    $kodeAset = buat_kode_aset($conn, $kode);
+                    $barcodeUnit = buat_barcode_unit($kodeAset);
+
+                    mysqli_stmt_bind_param(
+                        $stmtUnit,
+                        'isss',
+                        $idBarangBaru,
+                        $kodeAset,
+                        $barcodeUnit,
+                        $kondisi
+                    );
+                    mysqli_stmt_execute($stmtUnit);
+                }
+
+                mysqli_stmt_close($stmtUnit);
+                $stmtUnit = null;
+
+                mysqli_commit($conn);
                 header('Location: barang.php?pesan=tambah');
                 exit;
 
-            } catch (mysqli_sql_exception $e) {
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
 
-                if (isset($stmt) && $stmt instanceof mysqli_stmt) {
-                    mysqli_stmt_close($stmt);
+                if ($stmtBarang instanceof mysqli_stmt) {
+                    mysqli_stmt_close($stmtBarang);
+                }
+                if ($stmtUnit instanceof mysqli_stmt) {
+                    mysqli_stmt_close($stmtUnit);
                 }
 
                 hapus_gambar_barang($gambar, $folderGambar);
 
-                if ($e->getCode() === 1062) {
-                    $error = 'Kode barang atau barcode pabrik sudah digunakan. Silakan gunakan kode atau barcode lain.';
+                if ($e instanceof mysqli_sql_exception && $e->getCode() === 1062) {
+                    $error = 'Kode barang, barcode pabrik, atau barcode unit sudah digunakan. Periksa kode barang lalu coba lagi.';
                 } else {
-                    $error = 'Gagal menambahkan barang. Periksa kembali data dan database.';
+                    $error = 'Gagal menambahkan barang dan unit inventaris otomatis. Periksa struktur tabel barang dan unit_barang.';
                 }
             }
         }
@@ -702,7 +751,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['hapus_unit'])) {
 ===================================================== */
 
 $pesan = [
-    'tambah' => 'Barang berhasil ditambahkan.',
+    'tambah' => 'Barang berhasil ditambahkan beserta unit inventaris otomatis.',
     'edit' => 'Data barang berhasil diperbarui.',
     'hapus' => 'Barang berhasil dihapus.',
     'unit_tambah' => 'Unit inventaris berhasil ditambahkan beserta barcode.',
@@ -1398,8 +1447,8 @@ body {
 
             <div class="col-md-6">
                 <label class="form-label">Stok Awal</label>
-                <input type="number" name="stok" class="form-control" min="0" value="0">
-                <small class="text-secondary">Untuk barang yang belum didaftarkan sebagai unit satuan.</small>
+                <input type="number" name="stok" class="form-control" min="1" value="1" required>
+                <small class="text-secondary">Jumlah stok awal akan dibuat otomatis menjadi unit inventaris lengkap dengan kode aset dan barcode masing-masing.</small>
             </div>
 
             <div class="col-md-6">
