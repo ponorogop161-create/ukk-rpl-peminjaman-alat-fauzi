@@ -1,7 +1,7 @@
 
 <?php
 require_once __DIR__ . '/../config/config.php';
-wajib_admin();
+wajib_admin_petugas();
 
 // Pencarian
 $cari = trim($_GET['cari'] ?? '');
@@ -448,7 +448,13 @@ function kondisiBadge($kondisi)
 
 <body>
 
-<?php require_once __DIR__ . '/../includes/sidebar_admin.php'; ?>
+<?php
+if ($_SESSION['role'] === 'petugas') {
+    require_once __DIR__ . '/../includes/sidebar_petugas.php';
+} else {
+    require_once __DIR__ . '/../includes/sidebar_admin.php';
+}
+?>
 
 <main class="main-content">
 

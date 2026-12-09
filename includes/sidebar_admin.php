@@ -10,7 +10,8 @@ $menuAdmin = [
     ['peminjaman.php', 'Data Peminjaman', 'bi-clipboard-check'],
     ['pengembalian.php', 'Pengembalian', 'bi-arrow-return-left'],
     ['laporan.php', 'Laporan', 'bi-file-earmark-bar-graph'],
-    ['aktivitas.php', 'Log Aktivitas', 'bi-clock-history']
+    ['aktivitas.php', 'Log Aktivitas', 'bi-clock-history'],
+    ['backup_restore.php', 'Backup & Restore', 'bi-database-gear']
 ];
 ?>
 

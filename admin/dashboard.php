@@ -4,7 +4,9 @@ require_once __DIR__ . '/../config/config.php';
 
 wajib_admin();
 
-// Menghitung data
+// =====================================
+// FUNGSI MENGHITUNG DATA
+// =====================================
 function hitung_data($conn, $sql)
 {
     $result = mysqli_query($conn, $sql);
@@ -17,41 +19,70 @@ function hitung_data($conn, $sql)
     return (int) ($data['total'] ?? 0);
 }
 
-$totalBarang = hitung_data($conn, "SELECT COUNT(*) AS total FROM barang");
-$totalPengguna = hitung_data($conn, "SELECT COUNT(*) AS total FROM users");
-$totalPeminjaman = hitung_data($conn, "SELECT COUNT(*) AS total FROM peminjaman");
+// =====================================
+// DATA RINGKASAN
+// =====================================
+$totalBarang = hitung_data(
+    $conn,
+    "SELECT COUNT(*) AS total FROM barang"
+);
+
+$totalPengguna = hitung_data(
+    $conn,
+    "SELECT COUNT(*) AS total FROM users"
+);
+
+$totalPeminjaman = hitung_data(
+    $conn,
+    "SELECT COUNT(*) AS total FROM peminjaman"
+);
+
 $totalMenunggu = hitung_data(
     $conn,
-    "SELECT COUNT(*) AS total FROM peminjaman WHERE status = 'menunggu'"
+    "SELECT COUNT(*) AS total
+     FROM peminjaman
+     WHERE status = 'menunggu'"
 );
 
 // =====================================
 // GRAFIK 1: PEMINJAMAN PER BULAN
 // =====================================
-
 $labelBulan = [];
 $dataPeminjamanBulan = [];
 
 $namaBulan = [
-    1 => 'Jan', 2 => 'Feb', 3 => 'Mar',
-    4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
-    7 => 'Jul', 8 => 'Agu', 9 => 'Sep',
-    10 => 'Okt', 11 => 'Nov', 12 => 'Des'
+    1 => 'Jan',
+    2 => 'Feb',
+    3 => 'Mar',
+    4 => 'Apr',
+    5 => 'Mei',
+    6 => 'Jun',
+    7 => 'Jul',
+    8 => 'Agu',
+    9 => 'Sep',
+    10 => 'Okt',
+    11 => 'Nov',
+    12 => 'Des'
 ];
 
 $awalPeriode = date('Y-m-01', strtotime('-5 months'));
 
 for ($i = 5; $i >= 0; $i--) {
     $tanggal = strtotime("-$i months");
-
     $key = date('Y-m', $tanggal);
-    $labelBulan[] = $namaBulan[(int) date('n', $tanggal)] . ' ' . date('Y', $tanggal);
+
+    $labelBulan[] =
+        $namaBulan[(int) date('n', $tanggal)] .
+        ' ' .
+        date('Y', $tanggal);
+
     $dataPeminjamanBulan[$key] = 0;
 }
 
 $sqlGrafikBulan = "
-    SELECT DATE_FORMAT(tgl_pinjam, '%Y-%m') AS bulan,
-           COUNT(*) AS total
+    SELECT
+        DATE_FORMAT(tgl_pinjam, '%Y-%m') AS bulan,
+        COUNT(*) AS total
     FROM peminjaman
     WHERE tgl_pinjam >= '$awalPeriode'
     GROUP BY DATE_FORMAT(tgl_pinjam, '%Y-%m')
@@ -63,7 +94,8 @@ $resultGrafikBulan = mysqli_query($conn, $sqlGrafikBulan);
 if ($resultGrafikBulan) {
     while ($row = mysqli_fetch_assoc($resultGrafikBulan)) {
         if (isset($dataPeminjamanBulan[$row['bulan']])) {
-            $dataPeminjamanBulan[$row['bulan']] = (int) $row['total'];
+            $dataPeminjamanBulan[$row['bulan']] =
+                (int) $row['total'];
         }
     }
 }
@@ -73,7 +105,6 @@ $dataPeminjamanBulan = array_values($dataPeminjamanBulan);
 // =====================================
 // GRAFIK 2: KONDISI BARANG
 // =====================================
-
 $kondisiBarang = [
     'baik' => 0,
     'rusak ringan' => 0,
@@ -100,7 +131,6 @@ if ($resultKondisi) {
 // =====================================
 // GRAFIK 3: STATUS PEMINJAMAN
 // =====================================
-
 $statusPeminjaman = [
     'menunggu' => 0,
     'disetujui' => 0,
@@ -125,46 +155,86 @@ if ($resultStatus) {
     }
 }
 
-// Peminjaman terbaru
-$sql = "SELECT p.id_peminjaman, p.jumlah, p.tgl_pinjam,
-               p.tgl_kembali_rencana, p.status,
-               u.nama_lengkap, b.nama_barang
-        FROM peminjaman p
-        JOIN users u ON p.id_user = u.id_user
-        JOIN barang b ON p.id_barang = b.id_barang
-        ORDER BY p.id_peminjaman DESC
-        LIMIT 5";
+// =====================================
+// PEMINJAMAN TERBARU
+// =====================================
+$sql = "
+    SELECT
+        p.id_peminjaman,
+        p.jumlah,
+        p.tgl_pinjam,
+        p.tgl_kembali_rencana,
+        p.status,
+        u.nama_lengkap,
+        b.nama_barang
+    FROM peminjaman p
+    JOIN users u ON p.id_user = u.id_user
+    JOIN barang b ON p.id_barang = b.id_barang
+    ORDER BY p.id_peminjaman DESC
+    LIMIT 5
+";
 
 $resultPeminjaman = mysqli_query($conn, $sql);
 
-// Warna status
+// =====================================
+// FUNGSI WARNA STATUS
+// =====================================
 function warna_status($status)
 {
-    switch ($status) {
+    switch (strtolower($status)) {
         case 'menunggu':
             return 'warning';
+
         case 'disetujui':
             return 'success';
+
         case 'ditolak':
             return 'danger';
+
         case 'dikembalikan':
             return 'primary';
+
         default:
             return 'secondary';
     }
 }
 
-// Data grafik untuk JavaScript
-$jsonOptions = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
+// =====================================
+// DATA CHART.JS
+// =====================================
+$jsonOptions =
+    JSON_HEX_TAG |
+    JSON_HEX_APOS |
+    JSON_HEX_QUOT |
+    JSON_HEX_AMP;
 
-$chartBulan = json_encode($dataPeminjamanBulan, $jsonOptions);
-$chartLabelBulan = json_encode($labelBulan, $jsonOptions);
-$chartKondisi = json_encode(array_values($kondisiBarang), $jsonOptions);
-$chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
+$chartBulan = json_encode(
+    $dataPeminjamanBulan,
+    $jsonOptions
+);
+
+$chartLabelBulan = json_encode(
+    $labelBulan,
+    $jsonOptions
+);
+
+$chartKondisi = json_encode(
+    array_values($kondisiBarang),
+    $jsonOptions
+);
+
+$chartStatus = json_encode(
+    array_values($statusPeminjaman),
+    $jsonOptions
+);
+
+$namaAdmin = $_SESSION['nama_lengkap'] ?? 'Administrator';
+$tanggalHariIni = date('d-m-Y');
 ?>
 
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -172,16 +242,21 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
     <title>Dashboard Admin - SIPINJAM</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
         :root {
             --primary: #2563eb;
-            --dark: #172b4d;
-            --background: #f5f7fb;
+            --primary-dark: #1d4ed8;
+            --navy: #172b4d;
+            --background: #f4f7fc;
+            --white: #ffffff;
             --text: #1e293b;
             --muted: #64748b;
-            --border: #e9edf5;
+            --border: #e8edf5;
         }
 
         * {
@@ -192,69 +267,144 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
             margin: 0;
             background: var(--background);
             color: var(--text);
-            font-family: Inter, "Segoe UI", Arial, sans-serif;
+            font-family: 'Inter', sans-serif;
         }
 
         .main-content {
             margin-left: 250px;
-            padding: 28px 32px;
             min-height: 100vh;
+            padding: 30px;
         }
 
         /* HEADER */
-        .dashboard-header {
-            background: #fff;
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 22px 25px;
+        .top-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             gap: 20px;
             margin-bottom: 28px;
-            box-shadow: 0 4px 15px rgba(15, 23, 42, .03);
         }
 
-        .header-title {
-            font-size: 21px;
-            font-weight: 750;
-            margin: 0 0 5px;
-            letter-spacing: -.4px;
+        .page-title {
+            font-size: 25px;
+            font-weight: 800;
+            margin: 0 0 7px;
+            letter-spacing: -0.7px;
         }
 
-        .header-description {
+        .page-description {
             color: var(--muted);
             font-size: 13px;
             margin: 0;
         }
 
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .date-box {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            background: white;
+            padding: 11px 15px;
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .date-box i {
+            color: var(--primary);
+            font-size: 17px;
+        }
+
         .admin-profile {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 11px;
+            background: white;
+            padding: 8px 13px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
         }
 
         .profile-icon {
-            width: 43px;
-            height: 43px;
-            border-radius: 13px;
+            width: 40px;
+            height: 40px;
             background: #eaf1ff;
             color: var(--primary);
+            border-radius: 11px;
             display: flex;
-            align-items: center;
             justify-content: center;
-            font-size: 21px;
+            align-items: center;
+            font-size: 20px;
         }
 
         .profile-name {
-            font-size: 13px;
-            font-weight: 700;
+            font-size: 12px;
+            font-weight: 750;
+            color: var(--text);
             margin-bottom: 3px;
         }
 
         .profile-role {
             color: var(--muted);
+            font-size: 11px;
+        }
+
+        /* WELCOME */
+        .welcome-card {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(120deg, #1e40af, #2563eb, #3b82f6);
+            color: white;
+            border-radius: 17px;
+            padding: 27px 30px;
+            margin-bottom: 28px;
+            box-shadow: 0 8px 25px rgba(37, 99, 235, .15);
+        }
+
+        .welcome-card::after {
+            content: "";
+            position: absolute;
+            width: 230px;
+            height: 230px;
+            right: -50px;
+            top: -110px;
+            border: 35px solid rgba(255,255,255,.09);
+            border-radius: 50%;
+        }
+
+        .welcome-card::before {
+            content: "";
+            position: absolute;
+            width: 150px;
+            height: 150px;
+            right: 100px;
+            bottom: -110px;
+            background: rgba(255,255,255,.08);
+            border-radius: 50%;
+        }
+
+        .welcome-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        .welcome-title {
+            font-size: 21px;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+
+        .welcome-description {
             font-size: 12px;
+            color: rgba(255,255,255,.85);
+            margin: 0;
         }
 
         /* SECTION */
@@ -264,65 +414,52 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
 
         .section-title {
             font-size: 16px;
-            font-weight: 750;
-            margin: 0;
+            font-weight: 800;
+            margin: 0 0 5px;
         }
 
         .section-subtitle {
             font-size: 12px;
             color: var(--muted);
-            margin-top: 5px;
+            margin: 0;
         }
 
-        /* STATISTIC CARDS */
+        /* STAT CARD */
         .stat-card {
-            background: #fff;
+            background: white;
             border: 1px solid var(--border);
             border-radius: 15px;
-            padding: 19px;
+            padding: 20px;
             height: 100%;
-            transition: .2s ease;
             box-shadow: 0 3px 12px rgba(15, 23, 42, .025);
+            transition: .25s ease;
         }
 
         .stat-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 8px 22px rgba(15, 23, 42, .07);
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(15, 23, 42, .07);
         }
 
         .stat-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 10px;
         }
 
         .stat-label {
-            font-size: 12px;
             color: var(--muted);
-            font-weight: 600;
+            font-size: 12px;
+            font-weight: 650;
         }
 
         .stat-icon {
-            width: 43px;
-            height: 43px;
+            width: 45px;
+            height: 45px;
+            border-radius: 13px;
             display: flex;
-            align-items: center;
             justify-content: center;
-            border-radius: 12px;
+            align-items: center;
             font-size: 21px;
-        }
-
-        .stat-number {
-            font-size: 29px;
-            font-weight: 750;
-            letter-spacing: -.8px;
-            margin: 13px 0 2px;
-        }
-
-        .stat-caption {
-            color: var(--muted);
-            font-size: 11px;
         }
 
         .icon-blue {
@@ -332,7 +469,7 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
 
         .icon-green {
             color: #059669;
-            background: #e6f8f1;
+            background: #e5f8f0;
         }
 
         .icon-purple {
@@ -345,52 +482,111 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
             background: #fff4df;
         }
 
-        /* GRAFIK */
-        .chart-card {
-            background: #fff;
+        .stat-number {
+            font-size: 30px;
+            font-weight: 800;
+            letter-spacing: -1px;
+            margin: 14px 0 3px;
+        }
+
+        .stat-caption {
+            color: #94a3b8;
+            font-size: 11px;
+        }
+
+        /* QUICK ACCESS */
+        .quick-card {
+            background: white;
             border: 1px solid var(--border);
             border-radius: 15px;
-            padding: 21px;
+            padding: 20px;
+            height: 100%;
+            transition: .2s ease;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            color: var(--text);
+        }
+
+        .quick-card:hover {
+            border-color: #bfdbfe;
+            transform: translateY(-3px);
+            box-shadow: 0 7px 20px rgba(15, 23, 42, .05);
+            color: var(--primary);
+        }
+
+        .quick-icon {
+            width: 45px;
+            height: 45px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: #edf3ff;
+            color: var(--primary);
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .quick-title {
+            font-size: 12px;
+            font-weight: 750;
+            margin-bottom: 4px;
+        }
+
+        .quick-description {
+            color: var(--muted);
+            font-size: 10px;
+            margin: 0;
+        }
+
+        /* CHART */
+        .chart-card {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            padding: 22px;
             height: 100%;
             box-shadow: 0 3px 12px rgba(15, 23, 42, .025);
         }
 
-        .chart-card-header {
-            margin-bottom: 18px;
+        .chart-header {
+            margin-bottom: 20px;
         }
 
         .chart-title {
             font-size: 15px;
-            font-weight: 750;
+            font-weight: 800;
             margin: 0 0 5px;
         }
 
         .chart-description {
-            color: var(--muted);
             font-size: 11px;
+            color: var(--muted);
             margin: 0;
         }
 
         .chart-container {
             position: relative;
-            height: 270px;
+            height: 280px;
             width: 100%;
         }
 
         .chart-container.small {
-            height: 245px;
+            height: 260px;
         }
 
         /* TABLE */
         .table-card {
-            background: #fff;
+            background: white;
             border: 1px solid var(--border);
             border-radius: 15px;
             padding: 22px;
             box-shadow: 0 3px 12px rgba(15, 23, 42, .025);
         }
 
-        .table-card-header {
+        .table-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -400,25 +596,28 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
 
         .table-title {
             font-size: 16px;
-            font-weight: 750;
-            margin: 0 0 4px;
+            font-weight: 800;
+            margin: 0 0 5px;
         }
 
         .table-description {
-            font-size: 12px;
             color: var(--muted);
+            font-size: 11px;
             margin: 0;
         }
 
         .btn-view {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
             background: #edf3ff;
             color: var(--primary);
-            border: none;
-            border-radius: 8px;
-            font-size: 12px;
-            font-weight: 650;
-            padding: 9px 13px;
             text-decoration: none;
+            padding: 10px 14px;
+            border-radius: 9px;
+            font-size: 11px;
+            font-weight: 700;
+            transition: .2s;
             white-space: nowrap;
         }
 
@@ -428,15 +627,15 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
         }
 
         .table {
-            margin-bottom: 0;
+            margin: 0;
             min-width: 750px;
         }
 
         .table thead th {
             background: #f8fafc;
             color: #64748b;
-            font-size: 11px;
-            font-weight: 700;
+            font-size: 10px;
+            font-weight: 750;
             text-transform: uppercase;
             letter-spacing: .4px;
             padding: 14px 12px;
@@ -449,10 +648,7 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
             padding: 15px 12px;
             border-color: #f0f2f6;
             color: #475569;
-        }
-
-        .table tbody tr:last-child td {
-            border-bottom: none;
+            vertical-align: middle;
         }
 
         .table tbody tr:hover {
@@ -460,7 +656,7 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
         }
 
         .borrower-name {
-            font-weight: 650;
+            font-weight: 750;
             color: #1e293b;
         }
 
@@ -469,7 +665,7 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
             padding: 6px 10px;
             border-radius: 7px;
             font-size: 10px;
-            font-weight: 700;
+            font-weight: 750;
             text-transform: capitalize;
         }
 
@@ -506,22 +702,43 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
             padding: 25px 0 5px;
         }
 
+        /* RESPONSIVE */
+        @media (max-width: 992px) {
+            .main-content {
+                padding: 22px;
+            }
+
+            .page-title {
+                font-size: 22px;
+            }
+        }
+
         @media (max-width: 768px) {
             .main-content {
                 margin-left: 0;
                 padding: 18px 14px;
             }
 
-            .dashboard-header {
-                padding: 17px;
+            .top-header {
                 align-items: flex-start;
                 flex-direction: column;
             }
 
-            .admin-profile {
-                border-top: 1px solid var(--border);
-                padding-top: 13px;
+            .header-right {
                 width: 100%;
+                flex-wrap: wrap;
+            }
+
+            .admin-profile {
+                flex: 1;
+            }
+
+            .welcome-card {
+                padding: 22px;
+            }
+
+            .welcome-title {
+                font-size: 18px;
             }
 
             .stat-card {
@@ -532,27 +749,28 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
                 font-size: 25px;
             }
 
-            .table-card,
-            .chart-card {
-                padding: 15px;
-            }
-
-            .table-card-header {
-                align-items: flex-start;
+            .chart-card,
+            .table-card {
+                padding: 16px;
             }
 
             .chart-container {
-                height: 240px;
+                height: 250px;
             }
 
             .chart-container.small {
-                height: 225px;
+                height: 230px;
             }
         }
 
         @media (max-width: 400px) {
-            .table-card-header {
+            .table-header {
+                align-items: flex-start;
                 flex-direction: column;
+            }
+
+            .date-box {
+                width: 100%;
             }
         }
     </style>
@@ -564,174 +782,327 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
 
 <main class="main-content">
 
-    <!-- HEADER DASHBOARD -->
-    <section class="dashboard-header">
+    <!-- HEADER -->
+    <header class="top-header">
         <div>
-            <h1 class="header-title">Dashboard Admin</h1>
-            <p class="header-description">
-                Selamat datang di sistem informasi peminjaman barang SIPINJAM.
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-description">
+                Ringkasan informasi dan aktivitas sistem SIPINJAM.
             </p>
         </div>
 
-        <div class="admin-profile">
-            <div class="profile-icon">
-                <i class="bi bi-person-fill"></i>
+        <div class="header-right">
+
+            <div class="date-box">
+                <i class="bi bi-calendar3"></i>
+                <?= date('d F Y') ?>
             </div>
 
-            <div>
-                <div class="profile-name">
-                    <?= e($_SESSION['nama_lengkap'] ?? 'Administrator') ?>
+            <div class="admin-profile">
+                <div class="profile-icon">
+                    <i class="bi bi-person-fill"></i>
                 </div>
-                <div class="profile-role">Administrator</div>
+
+                <div>
+                    <div class="profile-name">
+                        <?= e($namaAdmin) ?>
+                    </div>
+                    <div class="profile-role">
+                        Administrator
+                    </div>
+                </div>
             </div>
+
+        </div>
+    </header>
+
+    <!-- WELCOME -->
+    <section class="welcome-card">
+        <div class="welcome-content">
+            <h2 class="welcome-title">
+                Selamat datang, <?= e($namaAdmin) ?>!
+            </h2>
+
+            <p class="welcome-description">
+                Kelola data inventaris, peminjaman, dan pengembalian
+                barang dengan mudah melalui SIPINJAM.
+            </p>
         </div>
     </section>
 
-    <!-- RINGKASAN DATA -->
-    <div class="section-heading">
-        <h2 class="section-title">Ringkasan Data</h2>
-        <p class="section-subtitle">
-            Informasi jumlah data dalam sistem SIPINJAM.
-        </p>
-    </div>
+    <!-- STATISTIK -->
+    <section class="mb-4">
 
-    <div class="row g-3 mb-4">
+        <div class="section-heading">
+            <h2 class="section-title">Ringkasan Data</h2>
+            <p class="section-subtitle">
+                Informasi keseluruhan data dalam sistem.
+            </p>
+        </div>
 
-        <div class="col-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span class="stat-label">Total Barang</span>
-                    <div class="stat-icon icon-blue">
+        <div class="row g-3">
+
+            <div class="col-6 col-xl-3">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Total Barang</span>
+                        <div class="stat-icon icon-blue">
+                            <i class="bi bi-box-seam"></i>
+                        </div>
+                    </div>
+
+                    <div class="stat-number">
+                        <?= number_format($totalBarang) ?>
+                    </div>
+
+                    <div class="stat-caption">
+                        Barang inventaris terdaftar
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Total Pengguna</span>
+                        <div class="stat-icon icon-green">
+                            <i class="bi bi-people"></i>
+                        </div>
+                    </div>
+
+                    <div class="stat-number">
+                        <?= number_format($totalPengguna) ?>
+                    </div>
+
+                    <div class="stat-caption">
+                        Akun pengguna sistem
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Total Peminjaman</span>
+                        <div class="stat-icon icon-purple">
+                            <i class="bi bi-clipboard-check"></i>
+                        </div>
+                    </div>
+
+                    <div class="stat-number">
+                        <?= number_format($totalPeminjaman) ?>
+                    </div>
+
+                    <div class="stat-caption">
+                        Seluruh transaksi peminjaman
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-xl-3">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Menunggu Persetujuan</span>
+                        <div class="stat-icon icon-orange">
+                            <i class="bi bi-hourglass-split"></i>
+                        </div>
+                    </div>
+
+                    <div class="stat-number">
+                        <?= number_format($totalMenunggu) ?>
+                    </div>
+
+                    <div class="stat-caption">
+                        Peminjaman perlu diperiksa
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- AKSES CEPAT -->
+    <section class="mb-4">
+
+        <div class="section-heading">
+            <h2 class="section-title">Akses Cepat</h2>
+            <p class="section-subtitle">
+                Akses menu pengelolaan sistem dengan cepat.
+            </p>
+        </div>
+
+        <div class="row g-3">
+
+            <div class="col-12 col-md-6 col-xl-3">
+                <a href="barang.php" class="quick-card">
+                    <div class="quick-icon">
                         <i class="bi bi-box-seam"></i>
                     </div>
-                </div>
-                <div class="stat-number"><?= number_format($totalBarang) ?></div>
-                <div class="stat-caption">Barang inventaris terdaftar</div>
-            </div>
-        </div>
 
-        <div class="col-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span class="stat-label">Total Pengguna</span>
-                    <div class="stat-icon icon-green">
-                        <i class="bi bi-people"></i>
+                    <div>
+                        <div class="quick-title">Data Barang</div>
+                        <p class="quick-description">
+                            Kelola inventaris barang
+                        </p>
                     </div>
-                </div>
-                <div class="stat-number"><?= number_format($totalPengguna) ?></div>
-                <div class="stat-caption">Akun pengguna sistem</div>
+                </a>
             </div>
-        </div>
 
-        <div class="col-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span class="stat-label">Total Peminjaman</span>
-                    <div class="stat-icon icon-purple">
+            <div class="col-12 col-md-6 col-xl-3">
+                <a href="peminjaman.php" class="quick-card">
+                    <div class="quick-icon">
                         <i class="bi bi-clipboard-check"></i>
                     </div>
-                </div>
-                <div class="stat-number"><?= number_format($totalPeminjaman) ?></div>
-                <div class="stat-caption">Seluruh transaksi peminjaman</div>
-            </div>
-        </div>
 
-        <div class="col-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span class="stat-label">Menunggu Persetujuan</span>
-                    <div class="stat-icon icon-orange">
-                        <i class="bi bi-hourglass-split"></i>
+                    <div>
+                        <div class="quick-title">Peminjaman</div>
+                        <p class="quick-description">
+                            Kelola transaksi peminjaman
+                        </p>
                     </div>
-                </div>
-                <div class="stat-number"><?= number_format($totalMenunggu) ?></div>
-                <div class="stat-caption">Peminjaman perlu diperiksa</div>
+                </a>
             </div>
+
+            <div class="col-12 col-md-6 col-xl-3">
+                <a href="pengembalian.php" class="quick-card">
+                    <div class="quick-icon">
+                        <i class="bi bi-arrow-return-left"></i>
+                    </div>
+
+                    <div>
+                        <div class="quick-title">Pengembalian</div>
+                        <p class="quick-description">
+                            Kelola pengembalian barang
+                        </p>
+                    </div>
+                </a>
+            </div>
+
+            <div class="col-12 col-md-6 col-xl-3">
+                <a href="laporan.php" class="quick-card">
+                    <div class="quick-icon">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                    </div>
+
+                    <div>
+                        <div class="quick-title">Laporan</div>
+                        <p class="quick-description">
+                            Lihat laporan sistem
+                        </p>
+                    </div>
+                </a>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- GRAFIK -->
+    <section class="mb-4">
+
+        <div class="section-heading">
+            <h2 class="section-title">Grafik Statistik</h2>
+            <p class="section-subtitle">
+                Visualisasi data inventaris dan aktivitas peminjaman.
+            </p>
         </div>
 
-    </div>
+        <!-- GRAFIK PEMINJAMAN BULANAN -->
+        <div class="row g-3 mb-3">
 
-    <!-- GRAFIK STATISTIK -->
-    <div class="section-heading">
-        <h2 class="section-title">Grafik Statistik</h2>
-        <p class="section-subtitle">
-            Visualisasi data inventaris dan aktivitas peminjaman.
-        </p>
-    </div>
+            <div class="col-12">
+                <div class="chart-card">
 
-    <!-- GRAFIK PEMINJAMAN PER BULAN -->
-    <div class="row g-3 mb-3">
+                    <div class="chart-header">
+                        <h3 class="chart-title">
+                            <i class="bi bi-bar-chart-line text-primary me-2"></i>
+                            Peminjaman per Bulan
+                        </h3>
 
-        <div class="col-12">
-            <div class="chart-card">
-                <div class="chart-card-header">
-                    <h3 class="chart-title">Peminjaman per Bulan</h3>
-                    <p class="chart-description">
-                        Jumlah transaksi peminjaman selama enam bulan terakhir.
-                    </p>
-                </div>
+                        <p class="chart-description">
+                            Jumlah transaksi peminjaman selama enam bulan terakhir.
+                        </p>
+                    </div>
 
-                <div class="chart-container">
-                    <canvas id="grafikPeminjaman"></canvas>
+                    <div class="chart-container">
+                        <canvas id="grafikPeminjaman"></canvas>
+                    </div>
+
                 </div>
             </div>
+
         </div>
 
-    </div>
+        <!-- GRAFIK KONDISI DAN STATUS -->
+        <div class="row g-3">
 
-    <!-- GRAFIK KONDISI DAN STATUS -->
-    <div class="row g-3 mb-4">
+            <div class="col-12 col-lg-6">
+                <div class="chart-card">
 
-        <div class="col-12 col-lg-6">
-            <div class="chart-card">
-                <div class="chart-card-header">
-                    <h3 class="chart-title">Kondisi Barang</h3>
-                    <p class="chart-description">
-                        Perbandingan kondisi seluruh barang inventaris.
-                    </p>
-                </div>
+                    <div class="chart-header">
+                        <h3 class="chart-title">
+                            <i class="bi bi-pie-chart text-success me-2"></i>
+                            Kondisi Barang
+                        </h3>
 
-                <div class="chart-container small">
-                    <canvas id="grafikKondisi"></canvas>
+                        <p class="chart-description">
+                            Perbandingan kondisi seluruh barang inventaris.
+                        </p>
+                    </div>
+
+                    <div class="chart-container small">
+                        <canvas id="grafikKondisi"></canvas>
+                    </div>
+
                 </div>
             </div>
-        </div>
 
-        <div class="col-12 col-lg-6">
-            <div class="chart-card">
-                <div class="chart-card-header">
-                    <h3 class="chart-title">Status Peminjaman</h3>
-                    <p class="chart-description">
-                        Jumlah transaksi berdasarkan status peminjaman.
-                    </p>
-                </div>
+            <div class="col-12 col-lg-6">
+                <div class="chart-card">
 
-                <div class="chart-container small">
-                    <canvas id="grafikStatus"></canvas>
+                    <div class="chart-header">
+                        <h3 class="chart-title">
+                            <i class="bi bi-pie-chart-fill text-primary me-2"></i>
+                            Status Peminjaman
+                        </h3>
+
+                        <p class="chart-description">
+                            Jumlah transaksi berdasarkan status peminjaman.
+                        </p>
+                    </div>
+
+                    <div class="chart-container small">
+                        <canvas id="grafikStatus"></canvas>
+                    </div>
+
                 </div>
             </div>
+
         </div>
 
-    </div>
+    </section>
 
     <!-- PEMINJAMAN TERBARU -->
     <section class="table-card">
 
-        <div class="table-card-header">
+        <div class="table-header">
             <div>
                 <h2 class="table-title">Peminjaman Terbaru</h2>
+
                 <p class="table-description">
-                    Lima transaksi peminjaman yang terakhir tercatat.
+                    Lima transaksi peminjaman terakhir yang tercatat.
                 </p>
             </div>
 
             <a href="peminjaman.php" class="btn-view">
-                Lihat Semua <i class="bi bi-arrow-right ms-1"></i>
+                Lihat Semua
+                <i class="bi bi-arrow-right"></i>
             </a>
         </div>
 
         <div class="table-responsive">
+
             <table class="table align-middle">
+
                 <thead>
                     <tr>
                         <th>No.</th>
@@ -745,10 +1116,13 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
                 </thead>
 
                 <tbody>
+
                 <?php if ($resultPeminjaman && mysqli_num_rows($resultPeminjaman) > 0): ?>
+
                     <?php $no = 1; ?>
 
                     <?php while ($row = mysqli_fetch_assoc($resultPeminjaman)): ?>
+
                         <tr>
                             <td><?= $no++ ?></td>
 
@@ -758,46 +1132,64 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
                                 </div>
                             </td>
 
-                            <td><?= e($row['nama_barang']) ?></td>
+                            <td>
+                                <?= e($row['nama_barang']) ?>
+                            </td>
 
                             <td>
                                 <strong><?= (int) $row['jumlah'] ?></strong>
                             </td>
 
-                            <td><?= e($row['tgl_pinjam']) ?></td>
+                            <td>
+                                <?= e($row['tgl_pinjam']) ?>
+                            </td>
 
-                            <td><?= e($row['tgl_kembali_rencana']) ?></td>
+                            <td>
+                                <?= e($row['tgl_kembali_rencana']) ?>
+                            </td>
 
                             <td>
                                 <?php $warna = warna_status($row['status']); ?>
+
                                 <span class="status-badge status-<?= e($warna) ?>">
                                     <?= e(ucfirst($row['status'])) ?>
                                 </span>
                             </td>
                         </tr>
+
                     <?php endwhile; ?>
 
                 <?php else: ?>
+
                     <tr>
                         <td colspan="7" class="text-center py-5">
+
                             <div class="text-secondary mb-2">
                                 <i class="bi bi-inbox fs-2"></i>
                             </div>
+
                             <div class="fw-semibold text-secondary">
                                 Belum ada data peminjaman.
                             </div>
+
                             <small class="text-secondary">
                                 Transaksi peminjaman akan ditampilkan di sini.
                             </small>
+
                         </td>
                     </tr>
+
                 <?php endif; ?>
+
                 </tbody>
+
             </table>
+
         </div>
 
     </section>
 
+    <!-- FOOTER -->
     <footer class="dashboard-footer">
         &copy; <?= date('Y') ?> SIPINJAM
         <span class="mx-1">|</span>
@@ -810,61 +1202,95 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <script>
-    // Data dari database
+    // DATA DARI DATABASE
     const labelBulan = <?= $chartLabelBulan ?>;
     const dataBulan = <?= $chartBulan ?>;
     const dataKondisi = <?= $chartKondisi ?>;
     const dataStatus = <?= $chartStatus ?>;
 
-    // Pengaturan umum grafik
-    Chart.defaults.font.family = "'Segoe UI', Arial, sans-serif";
+    // PENGATURAN UMUM
+    Chart.defaults.font.family = "'Inter', sans-serif";
     Chart.defaults.color = '#64748b';
 
-    // Grafik peminjaman per bulan
+    // TOOLTIP
+    const tooltipStyle = {
+        backgroundColor: '#172b4d',
+        padding: 12,
+        cornerRadius: 8,
+        titleFont: {
+            weight: 'bold'
+        },
+        displayColors: false
+    };
+
+    // =====================================
+    // GRAFIK PEMINJAMAN PER BULAN
+    // =====================================
     new Chart(document.getElementById('grafikPeminjaman'), {
         type: 'bar',
+
         data: {
             labels: labelBulan,
+
             datasets: [{
                 label: 'Jumlah Peminjaman',
                 data: dataBulan,
-                backgroundColor: 'rgba(37, 99, 235, 0.78)',
-                hoverBackgroundColor: '#1d4ed8',
-                borderRadius: 7,
-                maxBarThickness: 48
+
+                backgroundColor: [
+                    '#bfdbfe',
+                    '#93c5fd',
+                    '#60a5fa',
+                    '#3b82f6',
+                    '#2563eb',
+                    '#1d4ed8'
+                ],
+
+                hoverBackgroundColor: '#1e40af',
+                borderRadius: 8,
+                borderSkipped: false,
+                maxBarThickness: 55
             }]
         },
+
         options: {
             responsive: true,
             maintainAspectRatio: false,
+
+            animation: {
+                duration: 1000
+            },
+
             plugins: {
                 legend: {
                     display: false
                 },
-                tooltip: {
-                    backgroundColor: '#172b4d',
-                    padding: 12,
-                    displayColors: false
-                }
+
+                tooltip: tooltipStyle
             },
+
             scales: {
                 x: {
                     grid: {
                         display: false
                     },
+
                     border: {
                         display: false
                     }
                 },
+
                 y: {
                     beginAtZero: true,
+
                     ticks: {
                         precision: 0,
                         stepSize: 1
                     },
+
                     grid: {
                         color: '#eef2f7'
                     },
+
                     border: {
                         display: false,
                         dash: [4, 4]
@@ -874,34 +1300,50 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
         }
     });
 
-    // Grafik kondisi barang
+    // =====================================
+    // GRAFIK KONDISI BARANG
+    // =====================================
     new Chart(document.getElementById('grafikKondisi'), {
         type: 'doughnut',
+
         data: {
-            labels: ['Baik', 'Rusak Ringan', 'Rusak Berat'],
+            labels: [
+                'Baik',
+                'Rusak Ringan',
+                'Rusak Berat'
+            ],
+
             datasets: [{
                 data: dataKondisi,
+
                 backgroundColor: [
                     '#10b981',
                     '#f59e0b',
                     '#ef4444'
                 ],
+
                 borderColor: '#ffffff',
                 borderWidth: 4,
-                hoverOffset: 8
+                hoverOffset: 9
             }]
         },
+
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '65%',
+            cutout: '68%',
+
             plugins: {
+                tooltip: tooltipStyle,
+
                 legend: {
                     position: 'bottom',
+
                     labels: {
                         usePointStyle: true,
                         pointStyle: 'circle',
                         padding: 18,
+
                         font: {
                             size: 11
                         }
@@ -911,35 +1353,52 @@ $chartStatus = json_encode(array_values($statusPeminjaman), $jsonOptions);
         }
     });
 
-    // Grafik status peminjaman
+    // =====================================
+    // GRAFIK STATUS PEMINJAMAN
+    // =====================================
     new Chart(document.getElementById('grafikStatus'), {
         type: 'doughnut',
+
         data: {
-            labels: ['Menunggu', 'Disetujui', 'Ditolak', 'Dikembalikan'],
+            labels: [
+                'Menunggu',
+                'Disetujui',
+                'Ditolak',
+                'Dikembalikan'
+            ],
+
             datasets: [{
                 data: dataStatus,
+
                 backgroundColor: [
                     '#f59e0b',
                     '#10b981',
                     '#ef4444',
                     '#3b82f6'
                 ],
+
                 borderColor: '#ffffff',
                 borderWidth: 4,
-                hoverOffset: 8
+                hoverOffset: 9
             }]
         },
+
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '65%',
+            cutout: '68%',
+
             plugins: {
+                tooltip: tooltipStyle,
+
                 legend: {
                     position: 'bottom',
+
                     labels: {
                         usePointStyle: true,
                         pointStyle: 'circle',
                         padding: 15,
+
                         font: {
                             size: 11
                         }

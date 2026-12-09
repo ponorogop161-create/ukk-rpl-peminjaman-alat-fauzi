@@ -220,7 +220,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
     ) {
         $error = 'Lengkapi data barang dengan benar.';
     } else {
-        $upload = upload_gambar_barang($_FILES['gambar'] ?? null, $folderGambar);
+        $upload = upload_gambar_barang(
+            $_FILES['gambar'] ?? null,
+            $folderGambar
+        );
 
         if ($upload['error']) {
             $error = $upload['error'];
@@ -228,41 +231,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_barang'])) {
             $gambar = $upload['nama'];
             $barcodeDatabase = $barcodePabrik !== '' ? $barcodePabrik : null;
 
-            $stmt = mysqli_prepare(
-                $conn,
-                "INSERT INTO barang
-                (id_kategori, kode_barang, barcode, barcode_pabrik,
-                 nama_barang, stok, kondisi, keterangan, gambar)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-            );
+            try {
+                $stmt = mysqli_prepare(
+                    $conn,
+                    "INSERT INTO barang
+                    (
+                        id_kategori,
+                        kode_barang,
+                        barcode,
+                        barcode_pabrik,
+                        nama_barang,
+                        stok,
+                        kondisi,
+                        keterangan,
+                        gambar
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                );
 
-            mysqli_stmt_bind_param(
-                $stmt,
-                'issssisss',
-                $idKategori,
-                $kode,
-                $barcodeDatabase,
-                $barcodeDatabase,
-                $nama,
-                $stok,
-                $kondisi,
-                $keterangan,
-                $gambar
-            );
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    'issssisss',
+                    $idKategori,
+                    $kode,
+                    $barcodeDatabase,
+                    $barcodeDatabase,
+                    $nama,
+                    $stok,
+                    $kondisi,
+                    $keterangan,
+                    $gambar
+                );
 
-            if (mysqli_stmt_execute($stmt)) {
+                mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
+
                 header('Location: barang.php?pesan=tambah');
                 exit;
+
+            } catch (mysqli_sql_exception $e) {
+
+                if (isset($stmt) && $stmt instanceof mysqli_stmt) {
+                    mysqli_stmt_close($stmt);
+                }
+
+                hapus_gambar_barang($gambar, $folderGambar);
+
+                if ($e->getCode() === 1062) {
+                    $error = 'Kode barang atau barcode pabrik sudah digunakan. Silakan gunakan kode atau barcode lain.';
+                } else {
+                    $error = 'Gagal menambahkan barang. Periksa kembali data dan database.';
+                }
             }
-
-            $kodeError = mysqli_stmt_errno($stmt);
-            mysqli_stmt_close($stmt);
-            hapus_gambar_barang($gambar, $folderGambar);
-
-            $error = $kodeError === 1062
-                ? 'Kode barang atau barcode sudah digunakan.'
-                : 'Gagal menambahkan barang.';
         }
     }
 }
@@ -354,43 +374,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_barang'])) {
 }
 
 /* =====================================================
-   HAPUS BARANG
+   HAPUS BARANG PERMANEN
 ===================================================== */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['hapus_barang'])) {
     $id = (int) ($_POST['id_barang'] ?? 0);
 
-    $stmtCek = mysqli_prepare(
-        $conn,
-        "SELECT COUNT(*) AS total FROM unit_barang
-         WHERE id_barang = ? AND status <> 'dihapus'"
-    );
-
-    mysqli_stmt_bind_param($stmtCek, 'i', $id);
-    mysqli_stmt_execute($stmtCek);
-    $jumlahUnit = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCek))['total'];
-    mysqli_stmt_close($stmtCek);
-
-    if ($jumlahUnit > 0) {
-        $error = 'Barang tidak dapat dihapus karena masih memiliki unit inventaris aktif. Nonaktifkan unit terlebih dahulu.';
+    if ($id <= 0) {
+        $error = 'ID barang tidak valid.';
     } else {
         $barangLama = ambil_barang($conn, $id);
 
         if (!$barangLama) {
             $error = 'Data barang tidak ditemukan.';
         } else {
-            $stmt = mysqli_prepare($conn, "DELETE FROM barang WHERE id_barang = ?");
-            mysqli_stmt_bind_param($stmt, 'i', $id);
 
-            if (mysqli_stmt_execute($stmt)) {
+            // Cek seluruh unit, termasuk unit yang sudah dinonaktifkan
+            $stmtUnit = mysqli_prepare(
+                $conn,
+                "SELECT COUNT(*) AS total
+                 FROM unit_barang
+                 WHERE id_barang = ?"
+            );
+
+            mysqli_stmt_bind_param($stmtUnit, 'i', $id);
+            mysqli_stmt_execute($stmtUnit);
+
+            $totalUnit = (int) mysqli_fetch_assoc(
+                mysqli_stmt_get_result($stmtUnit)
+            )['total'];
+
+            mysqli_stmt_close($stmtUnit);
+
+            // Cek riwayat peminjaman
+            $stmtPinjam = mysqli_prepare(
+                $conn,
+                "SELECT COUNT(*) AS total
+                 FROM peminjaman
+                 WHERE id_barang = ?"
+            );
+
+            mysqli_stmt_bind_param($stmtPinjam, 'i', $id);
+            mysqli_stmt_execute($stmtPinjam);
+
+            $totalPeminjaman = (int) mysqli_fetch_assoc(
+                mysqli_stmt_get_result($stmtPinjam)
+            )['total'];
+
+            mysqli_stmt_close($stmtPinjam);
+
+            if ($totalUnit > 0) {
+                $error = 'Barang tidak dapat dihapus karena masih memiliki data unit inventaris.';
+
+            } elseif ($totalPeminjaman > 0) {
+                $error = 'Barang tidak dapat dihapus karena memiliki riwayat peminjaman.';
+
+            } else {
+                $stmt = mysqli_prepare(
+                    $conn,
+                    "DELETE FROM barang WHERE id_barang = ?"
+                );
+
+                mysqli_stmt_bind_param($stmt, 'i', $id);
+
+                if (mysqli_stmt_execute($stmt)) {
+                    mysqli_stmt_close($stmt);
+
+                    hapus_gambar_barang(
+                        $barangLama['gambar'],
+                        $folderGambar
+                    );
+
+                    header('Location: barang.php?pesan=hapus');
+                    exit;
+                }
+
                 mysqli_stmt_close($stmt);
-                hapus_gambar_barang($barangLama['gambar'], $folderGambar);
-                header('Location: barang.php?pesan=hapus');
-                exit;
+                $error = 'Barang gagal dihapus. Periksa relasi data pada database.';
             }
-
-            mysqli_stmt_close($stmt);
-            $error = 'Barang tidak dapat dihapus karena sudah digunakan dalam peminjaman.';
         }
     }
 }
@@ -1147,6 +1208,24 @@ body {
        title="Edit barang">
         <i class="bi bi-pencil"></i>
     </a>
+
+    <!-- HAPUS BARANG -->
+<form method="POST"
+      onsubmit="return confirm('Yakin ingin menghapus barang <?= e($row['nama_barang']) ?> secara permanen? Data yang memiliki unit inventaris atau riwayat peminjaman tidak dapat dihapus.');">
+
+    <input type="hidden"
+           name="id_barang"
+           value="<?= (int) $row['id_barang'] ?>">
+
+    <button type="submit"
+            name="hapus_barang"
+            class="action-btn delete-btn"
+            title="Hapus barang">
+
+        <i class="bi bi-trash"></i>
+
+    </button>
+</form>
                         </td>
                     </tr>
                     <?php endforeach; ?>
